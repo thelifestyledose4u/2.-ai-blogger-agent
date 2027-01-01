@@ -92,7 +92,7 @@ def main():
                 topic, verified_sources, substantive,
                 settings.gemini_api_key, settings.groq_api_key
             )
-            ok, errors = validate_article(article, news)
+            ok, errors = validate_article(article, verified_sources)
             if not ok:
                 log.warning("Quality gate rejected %r: %s",
                             topic["title"], "; ".join(errors))
