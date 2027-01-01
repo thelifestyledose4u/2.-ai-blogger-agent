@@ -5,23 +5,43 @@ import feedparser
 import requests
 import trafilatura
 from bs4 import BeautifulSoup
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_random_exponential,
+)
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; LifestyleDoseResearchBot/1.0; +https://thelifestyledose4u.blogspot.com/)"
+    "User-Agent": "Mozilla/5.0 (compatible; LifestyleDoseResearchBot/1.0; +https://thelifestyledose4u.blogspot.com/)",
+    "Accept": "application/rss+xml, application/xml, text/xml, */*",
 }
 log = logging.getLogger(__name__)
 SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8))
-def search_news(query, limit=8):
-    # Google News RSS results are discovery leads, not verified facts.
-    url = "https://news.google.com/rss/search?q=" + quote(query) + "&hl=en-US&gl=US&ceid=US:en"
-    response = SESSION.get(url, timeout=20)
+def _retryable_http_error(exc):
+    if isinstance(exc, requests.HTTPError):
+        status = exc.response.status_code if exc.response is not None else 0
+        return status == 429 or status >= 500
+    return isinstance(exc, (requests.Timeout, requests.ConnectionError))
+
+
+@retry(
+    retry=retry_if_exception(_retryable_http_error),
+    stop=stop_after_attempt(4),
+    wait=wait_random_exponential(multiplier=2, min=5, max=45),
+    reraise=True,
+)
+def _download_rss(url):
+    response = SESSION.get(url, timeout=(10, 30))
     response.raise_for_status()
-    feed = feedparser.parse(response.content)
+    return response.content
+
+
+def _parse_news_feed(content, limit):
+    feed = feedparser.parse(content)
     out = []
     for entry in feed.entries[:limit]:
         out.append({
@@ -33,6 +53,35 @@ def search_news(query, limit=8):
             ).get_text(" ", strip=True)[:1200],
         })
     return out
+
+
+def search_news(query, limit=8):
+    # Google News RSS is the primary discovery source. Bing News RSS is a
+    # fallback when Google temporarily rate-limits or returns server errors.
+    google_url = (
+        "https://news.google.com/rss/search?q=" + quote(query)
+        + "&hl=en-US&gl=US&ceid=US:en"
+    )
+    try:
+        items = _parse_news_feed(_download_rss(google_url), limit)
+        if items:
+            return items
+        log.warning("Google News returned no RSS entries for %r; trying Bing News", query)
+    except requests.RequestException as exc:
+        log.warning("Google News unavailable for %r: %s; trying Bing News", query, exc)
+
+    bing_url = (
+        "https://www.bing.com/news/search?q=" + quote(query)
+        + "&format=rss&setlang=en-us&cc=us"
+    )
+    try:
+        items = _parse_news_feed(_download_rss(bing_url), limit)
+        if not items:
+            log.warning("Bing News returned no RSS entries for %r", query)
+        return items
+    except requests.RequestException as exc:
+        log.warning("Bing News also unavailable for %r: %s", query, exc)
+        return []
 
 
 def fetch_primary_excerpt(url, max_chars=7000):
