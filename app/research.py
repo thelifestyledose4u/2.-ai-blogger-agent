@@ -85,29 +85,16 @@ def search_news(query, limit=8):
         return []
 
 
-def fetch_primary_excerpt(url, max_chars=7000):
-    """Resolve a news redirect and extract the publisher's article body.
-
-    Returns {url, excerpt}; returns None when only a headline/snippet is
-    available. Does not attempt to bypass paywalls or access restrictions.
-    """
+def _extract_publisher_excerpt(url, max_chars=7000):
+    """Fetch and extract public article text from an already-resolved publisher URL."""
     try:
-        # Google News RSS links are opaque wrappers, not publisher URLs.
-        # Decode them first; downloading the wrapper often returns 429 or
-        # a non-article response. Bing RSS links normally point directly
-        # to publishers and do not need this step.
-        parsed_url = urlparse(url)
-        if parsed_url.netloc.lower().endswith("news.google.com"):
-            decoded = gnewsdecoder(url, interval=1, timeout=15)
-            if not decoded or not decoded.get("success") or not decoded.get("decoded_url"):
-                log.info("Could not decode Google News article URL; skipping source: %s", url)
-                return None
-            url = decoded["decoded_url"]
-            log.info("Resolved Google News link to publisher: %s", urlparse(url).netloc)
-
         response = SESSION.get(url, timeout=(8, 20), allow_redirects=True)
         response.raise_for_status()
         final_url = response.url
+        final_host = urlparse(final_url).netloc.lower()
+        if final_host.endswith("news.google.com"):
+            log.info("Publisher redirect returned to Google News; skipping: %s", final_url)
+            return None
         content_type = response.headers.get("content-type", "").lower()
         if "html" not in content_type and "text/" not in content_type:
             return None
@@ -123,7 +110,6 @@ def fetch_primary_excerpt(url, max_chars=7000):
             deduplicate=True,
         )
         if not extracted:
-            # Conservative fallback for ordinary article HTML.
             soup = BeautifulSoup(downloaded, "html.parser")
             for node in soup(["script", "style", "nav", "footer", "header",
                               "aside", "form", "noscript"]):
@@ -137,13 +123,77 @@ def fetch_primary_excerpt(url, max_chars=7000):
 
         excerpt = " ".join(extracted.split())[:max_chars]
         if len(excerpt) < 800:
-            log.info("Insufficient article body from %s (only %d chars)",
+            log.info("Insufficient article body from publisher %s (only %d chars)",
                      urlparse(final_url).netloc, len(excerpt))
             return None
         return {"url": final_url, "excerpt": excerpt}
     except requests.RequestException as exc:
-        log.info("Could not fetch research source %s: %s", url, exc)
+        log.info("Could not fetch publisher article %s: %s", url, exc)
         return None
     except Exception as exc:
-        log.info("Could not extract research source %s: %s", url, exc)
+        log.info("Could not extract publisher article %s: %s", url, exc)
         return None
+
+
+def fetch_primary_excerpts(urls, max_chars=7000):
+    """Resolve Google News links in one batch, then extract public publisher pages.
+
+    Results align with input URLs. Unresolvable, blocked, or paywalled sources
+    return None; no access restrictions are bypassed.
+    """
+    urls = list(urls)
+    resolved = {}
+    google_positions = [
+        i for i, url in enumerate(urls)
+        if urlparse(url).netloc.lower().endswith("news.google.com")
+    ]
+    google_urls = [urls[i] for i in google_positions]
+
+    if google_urls:
+        try:
+            # Batch mode shares one Google decoding request across the topic's
+            # links instead of making a separate decode request per article.
+            decoded_results = gnewsdecoder(google_urls, interval=1, timeout=25)
+            if isinstance(decoded_results, dict):
+                decoded_results = [decoded_results]
+            if not isinstance(decoded_results, list):
+                decoded_results = []
+            for position, result in zip(google_positions, decoded_results):
+                if not isinstance(result, dict) or not result.get("success"):
+                    message = result.get("message", "unknown decoder response") if isinstance(result, dict) else "missing decoder result"
+                    log.info("Google News link could not be decoded: %s", message)
+                    continue
+                publisher_url = result.get("decoded_url", "")
+                parsed = urlparse(publisher_url)
+                if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                    log.info("Google News decoder returned an invalid publisher URL")
+                    continue
+                if parsed.netloc.lower().endswith("news.google.com"):
+                    log.info("Google News decoder returned another Google URL; skipping")
+                    continue
+                resolved[position] = publisher_url
+                log.info("Resolved Google News link to publisher: %s", parsed.netloc)
+            if len(decoded_results) != len(google_urls):
+                log.warning("Google News decoder returned %d results for %d links",
+                            len(decoded_results), len(google_urls))
+        except Exception as exc:
+            log.warning("Google News batch decoding failed: %s", exc)
+
+    output = []
+    for index, original_url in enumerate(urls):
+        host = urlparse(original_url).netloc.lower()
+        if host.endswith("news.google.com"):
+            publisher_url = resolved.get(index)
+            if not publisher_url:
+                output.append(None)
+                continue
+        else:
+            publisher_url = original_url
+        output.append(_extract_publisher_excerpt(publisher_url, max_chars=max_chars))
+    return output
+
+
+def fetch_primary_excerpt(url, max_chars=7000):
+    """Backward-compatible single-link wrapper around the batch extractor."""
+    results = fetch_primary_excerpts([url], max_chars=max_chars)
+    return results[0] if results else None
