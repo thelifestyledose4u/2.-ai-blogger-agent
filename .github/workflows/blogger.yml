@@ -21,6 +21,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      DRY_RUN: "true"
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -47,11 +49,10 @@ jobs:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           TARGET_COUNTRY: "US"
           MAX_ARTICLES_PER_RUN: ${{ github.event.inputs.count || '1' }}
-          DRY_RUN: "true"
         run: python -m app.main
 
       - name: Commit publishing state
-        if: always()
+        if: always() && env.DRY_RUN == 'false'
         env:
           BRANCH_NAME: ${{ github.ref_name }}
         run: |
