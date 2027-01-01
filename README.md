@@ -42,7 +42,7 @@ The runtime exchanges the refresh token for an access token. It does not store t
 - Gemini: https://aistudio.google.com/app/apikey
 - Groq: https://console.groq.com/keys
 
-Free-tier models, rate limits, and availability vary by account and can change. The code tries Gemini `gemini-2.5-flash`, then Groq `llama-3.3-70b-versatile`. If a model is no longer available to your free tier, update the model name in `app/ai.py`.
+Free-tier models, rate limits, and availability vary by account and can change. The code tries Gemini `gemini-3.5-flash-lite`, then Groq `openai/gpt-oss-20b`. If a model is no longer available to your free tier, update the model name in `app/ai.py`.
 
 ## 4. Create the GitHub repository
 
@@ -61,16 +61,20 @@ Free-tier models, rate limits, and availability vary by account and can change. 
 ## 5. Test before publishing
 
 For local testing:
+
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
 Copy `.env.example` to `.env` and export its values into your shell (or use a local dotenv loader; none is included by default). Set `DRY_RUN=true`, then run:
+
 ```bash
 python -m app.main
 ```
+
 The agent will not publish while dry-run is true. Review logs and the `data/` files. Note: dry-run currently records approved topics as dry-run items, so clear `data/published_topics.json` before your first live test if you want those same topics reconsidered.
 
 ## 6. Enable scheduled publishing

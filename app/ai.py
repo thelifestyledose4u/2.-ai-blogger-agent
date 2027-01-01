@@ -43,7 +43,7 @@ def write_article(topic, news, excerpts, gemini_key="", groq_key=""):
         try:
             client = genai.Client(api_key=gemini_key)
             response = client.models.generate_content(
-                model="gemini-2.5-flash", contents=prompt
+                model="gemini-3.5-flash-lite", contents=prompt
             )
             return _parse(response.text)
         except Exception as e:
@@ -52,7 +52,7 @@ def write_article(topic, news, excerpts, gemini_key="", groq_key=""):
         try:
             client = Groq(api_key=groq_key)
             response = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model="openai/gpt-oss-20b",
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3
             )
