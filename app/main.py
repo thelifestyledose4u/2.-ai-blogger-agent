@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import time
+
 from app.config import settings
 from app.trends import fetch_trending_topics
 from app.research import search_news, fetch_primary_excerpt
@@ -12,6 +13,9 @@ from app.images import add_feature_image
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("blogger-agent")
+
+MIN_SOURCE_CHARS = 800
+MIN_TOTAL_EVIDENCE_CHARS = 2000
 
 def topic_key(title):
     return hashlib.sha256(" ".join(title.lower().split()).encode()).hexdigest()
@@ -32,51 +36,75 @@ def main():
     trends = fetch_trending_topics(settings.target_country, limit=30)
     if not trends:
         raise SystemExit("No Google Trends RSS items received.")
-    published = 0
+
+    approved = 0
     for topic in trends:
-        if published >= settings.max_articles:
+        if approved >= settings.max_articles:
             break
         key = topic_key(topic["title"])
         if key in existing:
             continue
+
         news = search_news(topic["title"], limit=8)
         if len(news) < 2:
             log.info("Skipping %s: insufficient news leads", topic["title"])
             continue
+
         excerpts = []
-        for item in news[:4]:
-            excerpt = fetch_primary_excerpt(item["link"])
-            if excerpt:
-                excerpts.append({"url": item["link"], "excerpt": excerpt})
-        article = write_article(topic, news, excerpts,
-                                settings.gemini_api_key, settings.groq_api_key)
+        seen_urls = set()
+        for item in news[:8]:
+            extracted = fetch_primary_excerpt(item["link"])
+            if not extracted:
+                continue
+            source_url = extracted["url"]
+            if source_url in seen_urls:
+                continue
+            seen_urls.add(source_url)
+            item["source_url"] = source_url
+            excerpts.append({
+                "url": source_url,
+                "title": item.get("title", ""),
+                "excerpt": extracted["excerpt"],
+            })
+
+        substantive = [x for x in excerpts if len(x["excerpt"]) >= MIN_SOURCE_CHARS]
+        total_chars = sum(len(x["excerpt"]) for x in substantive)
+        if len(substantive) < 2 or total_chars < MIN_TOTAL_EVIDENCE_CHARS:
+            log.info(
+                "Skipping %s: insufficient full-text research (%d sources, %d chars)",
+                topic["title"], len(substantive), total_chars
+            )
+            continue
+
+        article = write_article(
+            topic, news, substantive, settings.gemini_api_key, settings.groq_api_key
+        )
         ok, errors = validate_article(article, news)
         if not ok:
-            log.warning("Quality gate rejected %r: %s", topic["title"], "; ".join(errors))
+            log.warning("Quality gate rejected %r: %s",
+                        topic["title"], "; ".join(errors))
             continue
+
         article = add_feature_image(article)
         if settings.dry_run:
             log.info("DRY RUN approved: %s (%s words)", article["title"],
                      len(article["html"].split()))
-            # Do not mark a dry-run topic as published; it should be eligible
-            # for a later live run after the owner reviews the output.
-            published += 1
+            approved += 1
             continue
 
-        # Publish only after validation. On an ambiguous timeout, the workflow state
-        # may not yet contain the post ID; check Blogger posts before retrying manually.
         try:
             result = publish_post(service, settings.blogger_blog_id, article)
         except Exception:
             log.exception("Blogger publishing failed for %s", article["title"])
             raise
+
         record_topic(key, article["title"], result.get("id"), result.get("url"))
         existing.add(key)
-        published += 1
+        approved += 1
         log.info("Published: %s", result.get("url"))
         time.sleep(2)
 
-    log.info("Run complete. Approved/published this run: %d", published)
+    log.info("Run complete. Approved/published this run: %d", approved)
 
 if __name__ == "__main__":
     main()
