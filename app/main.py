@@ -77,8 +77,20 @@ def main():
                 )
                 continue
 
+            # Give the writer only verified publisher URLs and extracted article
+            # bodies. Google News RSS links remain discovery leads and are not
+            # passed into the evidence set used to draft the article.
+            verified_sources = [
+                {
+                    "title": item.get("title", ""),
+                    "link": item["url"],
+                    "summary": item["excerpt"][:1200],
+                }
+                for item in substantive
+            ]
             article = write_article(
-                topic, news, substantive, settings.gemini_api_key, settings.groq_api_key
+                topic, verified_sources, substantive,
+                settings.gemini_api_key, settings.groq_api_key
             )
             ok, errors = validate_article(article, news)
             if not ok:
