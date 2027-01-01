@@ -115,7 +115,7 @@ def _article_word_count(article):
     import re
     html = article.get("html") or ""
     plain = re.sub(r"<[^>]+>", " ", html)
-    return len(re.findall(r"\\b[\\w'-]+\\b", plain))
+    return len(re.findall(r"\b[\w'-]+\b", plain))
 
 
 def _expand_if_short(article, prompt, provider, api_key):
@@ -125,7 +125,7 @@ def _expand_if_short(article, prompt, provider, api_key):
     if count >= 450:
         return article
     log.warning("Draft is only %d words; requesting one evidence-bound expansion.", count)
-    retry_prompt = prompt + "\\n\\nThe previous JSON draft was only " + str(count) + """ words.
+    retry_prompt = prompt + "\n\nThe previous JSON draft was only " + str(count) + """ words.
 Rewrite the article as a complete 550-750 word post, but only if the supplied
 publisher excerpts support that length. Add useful detail to each section using
 specific facts already present in the excerpts. Do not repeat points, add generic
@@ -142,7 +142,7 @@ a substantial article, return skip=true instead. Previous draft JSON:
 
 
 def write_article(topic, news, excerpts, gemini_key="", groq_key=""):
-    prompt = SYSTEM + "\\n\\n" + _prompt(topic, news, excerpts)
+    prompt = SYSTEM + "\n\n" + _prompt(topic, news, excerpts)
     errors = []
     if gemini_key:
         try:
