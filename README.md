@@ -14,7 +14,7 @@ This is an automation starter, not a guarantee of factual accuracy or SEO perfor
 4. Validation rejects weak/unsafe-format articles and requires at least one research URL to be included.
 5. A Wikimedia Commons search optionally adds a reusable feature image with creator/license attribution.
 6. Blogger API v3 publishes the HTML post.
-7. JSON files in `data/` track topics and publishing history. GitHub Actions commits state after each run.
+7. Live publishing records are tracked in JSON files under `data/`. During dry runs, approved articles are saved as JSON files under `drafts/` and uploaded as a downloadable GitHub Actions artifact (kept for 14 days).
 
 No paid AI API is required. Free tiers and quotas can change; configure both providers and monitor their dashboards. This project does not generate images: it avoids unreliable promises of free image-generation quotas and avoids unlicensed hotlinked images. Add only images you own or have permission to use, with required attribution/license details.
 
@@ -75,13 +75,13 @@ Copy `.env.example` to `.env` and export its values into your shell (or use a lo
 python -m app.main
 ```
 
-The agent will not publish while dry-run is true. Review logs and the `data/` files. Note: dry-run currently records approved topics as dry-run items, so clear `data/published_topics.json` before your first live test if you want those same topics reconsidered.
+The agent will not publish while dry-run is true. Each approved dry-run article is saved in `drafts/` and uploaded to the workflow run as an artifact named `approved-drafts-run-...`. Open the successful run in Actions, scroll to **Artifacts**, and download it to review the complete article and its verified source excerpts. Dry runs do not mark topics as published.
 
 ## 6. Enable scheduled publishing
 
 The included workflow runs three times daily at 09:40, 14:40 and 19:40 UTC (times are UTC, not US local time; daylight-saving shifts apply). Edit the cron expression in `.github/workflows/blogger.yml` to suit your preferred US time zone. GitHub scheduled workflows can be delayed during high load and run only from the default branch.
 
-Run **Actions → AI Blogger Agent → Run workflow** for a manual test. The workflow sets `DRY_RUN=false`; therefore, after secrets are set, a manual run can publish. To test safely in GitHub Actions first, temporarily change `DRY_RUN` to `"true"` in the workflow, commit, run once, inspect logs, then change it back to `"false"`.
+Run **Actions → AI Blogger Agent → Run workflow** for a manual test. The workflow currently keeps `DRY_RUN=true`; approved drafts are uploaded as workflow artifacts and nothing is published. Do not change this setting until you have reviewed multiple drafts and explicitly decided to enable live publishing.
 
 The workflow input `count` is capped by the application at 3. The scheduled workflow defaults to one article per run, giving up to three per day. A run may publish fewer if trends/research/quality checks do not pass.
 
