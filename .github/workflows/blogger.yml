@@ -1,0 +1,60 @@
+name: AI Blogger Agent
+
+on:
+  schedule:
+    # 9:10 AM, 2:10 PM and 7:10 PM US Eastern is not a fixed UTC schedule
+    # because of daylight saving time. These run at 09:40, 14:40 and 19:40 UTC.
+    # Adjust to your preferred US time zone; GitHub cron uses UTC.
+    - cron: "40 9,14,19 * * *"
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Maximum number of articles to publish in this run"
+        required: false
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blogger-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run publishing agent
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          TARGET_COUNTRY: "US"
+          MAX_ARTICLES_PER_RUN: ${{ github.event.inputs.count || '1' }}
+          DRY_RUN: "false"
+        run: python -m app.main
+
+      - name: Commit publishing state
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "Update Blogger agent state"
+          git push
