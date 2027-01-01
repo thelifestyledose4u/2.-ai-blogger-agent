@@ -1,6 +1,9 @@
 import hashlib
+import json
 import logging
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 from app.config import settings
 from app.trends import fetch_trending_topics
@@ -19,6 +22,25 @@ MIN_TOTAL_EVIDENCE_CHARS = 2000
 
 def topic_key(title):
     return hashlib.sha256(" ".join(title.lower().split()).encode()).hexdigest()
+
+def save_dry_run_draft(topic, article, sources, key):
+    drafts_dir = Path("drafts")
+    drafts_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    draft_path = drafts_dir / f"{timestamp}-{key[:10]}.json"
+    payload = {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "topic": topic,
+        "article": article,
+        "verified_sources": sources,
+        "status": "dry_run_approved_not_published",
+    }
+    draft_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return draft_path
+
 
 def main():
     if not settings.gemini_api_key and not settings.groq_api_key:
@@ -104,7 +126,9 @@ def main():
             article = add_feature_image(article)
             if settings.dry_run:
                 word_count = len(article["html"].split())
-                log.info("DRY RUN approved: %s (%s words)", article["title"], word_count)
+                draft_path = save_dry_run_draft(topic, article, verified_sources, key)
+                log.info("DRY RUN approved and saved: %s (%s words) -> %s",
+                         article["title"], word_count, draft_path)
                 approved += 1
                 continue
 
