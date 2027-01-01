@@ -50,29 +50,3 @@ jobs:
           TARGET_COUNTRY: "US"
           MAX_ARTICLES_PER_RUN: ${{ github.event.inputs.count || '1' }}
         run: python -m app.main
-
-      - name: Commit publishing state
-        if: always() && env.DRY_RUN == 'false'
-        env:
-          BRANCH_NAME: ${{ github.ref_name }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
-          if git diff --cached --quiet; then
-            echo "No state changes to commit."
-            exit 0
-          fi
-          git commit -m "Update Blogger agent state"
-          for attempt in 1 2 3; do
-            git fetch origin "$BRANCH_NAME"
-            if git rebase "origin/$BRANCH_NAME" && git push origin "HEAD:$BRANCH_NAME"; then
-              echo "State pushed successfully."
-              exit 0
-            fi
-            git rebase --abort || true
-            echo "Push attempt $attempt failed; retrying."
-            sleep $((attempt * 3))
-          done
-          echo "Could not push state after three attempts."
-          exit 1
