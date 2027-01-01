@@ -50,3 +50,12 @@ jobs:
           TARGET_COUNTRY: "US"
           MAX_ARTICLES_PER_RUN: ${{ github.event.inputs.count || '1' }}
         run: python -m app.main
+
+      - name: Upload approved dry-run drafts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: approved-drafts-run-${{ github.run_id }}
+          path: drafts/*.json
+          if-no-files-found: ignore
+          retention-days: 14
