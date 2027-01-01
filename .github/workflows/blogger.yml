@@ -47,7 +47,7 @@ jobs:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           TARGET_COUNTRY: "US"
           MAX_ARTICLES_PER_RUN: ${{ github.event.inputs.count || '1' }}
-          DRY_RUN: "false"
+          DRY_RUN: "true"
         run: python -m app.main
 
       - name: Commit publishing state
