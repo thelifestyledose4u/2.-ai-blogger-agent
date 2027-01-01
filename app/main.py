@@ -4,7 +4,7 @@ import time
 
 from app.config import settings
 from app.trends import fetch_trending_topics
-from app.research import search_news, fetch_primary_excerpt
+from app.research import search_news, fetch_primary_excerpts
 from app.ai import write_article
 from app.quality import validate_article
 from app.state import seen_topics, record_topic
@@ -53,8 +53,11 @@ def main():
 
             excerpts = []
             seen_urls = set()
-            for item in news[:8]:
-                extracted = fetch_primary_excerpt(item["link"])
+            research_leads = news[:8]
+            extracted_results = fetch_primary_excerpts(
+                [item["link"] for item in research_leads]
+            )
+            for item, extracted in zip(research_leads, extracted_results):
                 if not extracted:
                     continue
                 source_url = extracted["url"]
