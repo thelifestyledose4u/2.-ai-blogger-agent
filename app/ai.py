@@ -111,17 +111,49 @@ def _groq(prompt, api_key):
                 time.sleep(2)
     raise last_error
 
+def _article_word_count(article):
+    import re
+    html = article.get("html") or ""
+    plain = re.sub(r"<[^>]+>", " ", html)
+    return len(re.findall(r"\\b[\\w'-]+\\b", plain))
+
+
+def _expand_if_short(article, prompt, provider, api_key):
+    if article.get("skip"):
+        return article
+    count = _article_word_count(article)
+    if count >= 450:
+        return article
+    log.warning("Draft is only %d words; requesting one evidence-bound expansion.", count)
+    retry_prompt = prompt + "\\n\\nThe previous JSON draft was only " + str(count) + """ words.
+Rewrite the article as a complete 550-750 word post, but only if the supplied
+publisher excerpts support that length. Add useful detail to each section using
+specific facts already present in the excerpts. Do not repeat points, add generic
+padding, invent facts, or add unsupported context. Include at least three H2
+sections and keep the exact verified source URLs. If the evidence cannot support
+a substantial article, return skip=true instead. Previous draft JSON:
+""" + json.dumps(article, ensure_ascii=False)
+    revised = provider(retry_prompt, api_key)
+    if revised.get("skip"):
+        return revised
+    revised_count = _article_word_count(revised)
+    log.info("Expanded draft contains %d words.", revised_count)
+    return revised
+
+
 def write_article(topic, news, excerpts, gemini_key="", groq_key=""):
-    prompt = SYSTEM + "\n\n" + _prompt(topic, news, excerpts)
+    prompt = SYSTEM + "\\n\\n" + _prompt(topic, news, excerpts)
     errors = []
     if gemini_key:
         try:
-            return _gemini(prompt, gemini_key)
+            article = _gemini(prompt, gemini_key)
+            return _expand_if_short(article, prompt, _gemini, gemini_key)
         except Exception as exc:
             errors.append(f"Gemini: {type(exc).__name__}: {exc}")
     if groq_key:
         try:
-            return _groq(prompt, groq_key)
+            article = _groq(prompt, groq_key)
+            return _expand_if_short(article, prompt, _groq, groq_key)
         except Exception as exc:
             errors.append(f"Groq: {type(exc).__name__}: {exc}")
     raise RuntimeError("All configured AI providers failed: " + " | ".join(errors))
