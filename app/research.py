@@ -4,6 +4,7 @@ from urllib.parse import quote, urlparse
 import feedparser
 import requests
 import trafilatura
+from googlenewsdecoder import gnewsdecoder
 from bs4 import BeautifulSoup
 from tenacity import (
     retry,
@@ -91,6 +92,19 @@ def fetch_primary_excerpt(url, max_chars=7000):
     available. Does not attempt to bypass paywalls or access restrictions.
     """
     try:
+        # Google News RSS links are opaque wrappers, not publisher URLs.
+        # Decode them first; downloading the wrapper often returns 429 or
+        # a non-article response. Bing RSS links normally point directly
+        # to publishers and do not need this step.
+        parsed_url = urlparse(url)
+        if parsed_url.netloc.lower().endswith("news.google.com"):
+            decoded = gnewsdecoder(url, interval=1, timeout=15)
+            if not decoded or not decoded.get("success") or not decoded.get("decoded_url"):
+                log.info("Could not decode Google News article URL; skipping source: %s", url)
+                return None
+            url = decoded["decoded_url"]
+            log.info("Resolved Google News link to publisher: %s", urlparse(url).netloc)
+
         response = SESSION.get(url, timeout=(8, 20), allow_redirects=True)
         response.raise_for_status()
         final_url = response.url
