@@ -2,14 +2,12 @@ name: AI Blogger Agent
 
 on:
   schedule:
-    # 9:10 AM, 2:10 PM and 7:10 PM US Eastern is not a fixed UTC schedule
-    # because of daylight saving time. These run at 09:40, 14:40 and 19:40 UTC.
-    # Adjust to your preferred US time zone; GitHub cron uses UTC.
+    # GitHub cron uses UTC; adjust for US daylight-saving changes if needed.
     - cron: "40 9,14,19 * * *"
   workflow_dispatch:
     inputs:
       count:
-        description: "Maximum number of articles to publish in this run"
+        description: "Maximum number of articles to process in this run"
         required: false
         default: "1"
 
@@ -23,10 +21,12 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -52,9 +52,26 @@ jobs:
 
       - name: Commit publishing state
         if: always()
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
-          git diff --cached --quiet || git commit -m "Update Blogger agent state"
-          git push
+          if git diff --cached --quiet; then
+            echo "No state changes to commit."
+            exit 0
+          fi
+          git commit -m "Update Blogger agent state"
+          for attempt in 1 2 3; do
+            git fetch origin "$BRANCH_NAME"
+            if git rebase "origin/$BRANCH_NAME" && git push origin "HEAD:$BRANCH_NAME"; then
+              echo "State pushed successfully."
+              exit 0
+            fi
+            git rebase --abort || true
+            echo "Push attempt $attempt failed; retrying."
+            sleep $((attempt * 3))
+          done
+          echo "Could not push state after three attempts."
+          exit 1
