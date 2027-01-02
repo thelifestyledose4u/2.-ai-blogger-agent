@@ -10,8 +10,9 @@ class Settings:
     blogger_refresh_token: str = os.getenv("BLOGGER_REFRESH_TOKEN", "")
     blogger_blog_id: str = os.getenv("BLOGGER_BLOG_ID", "")
     target_country: str = os.getenv("TARGET_COUNTRY", "US")
-    max_articles: int = max(1, min(int(os.getenv("MAX_ARTICLES_PER_RUN", "1")), 3))
+    max_articles: int = max(1, min(int(os.getenv("MAX_ARTICLES_PER_RUN", "1")), 1))
     dry_run: bool = os.getenv("DRY_RUN", "true").lower() == "true"
+    blogger_draft_only: bool = os.getenv("BLOGGER_DRAFT_ONLY", "true").lower() == "true"
 
     @property
     def blogger_ready(self) -> bool:
