@@ -23,7 +23,7 @@ MIN_TOTAL_EVIDENCE_CHARS = 2000
 def topic_key(title):
     return hashlib.sha256(" ".join(title.lower().split()).encode()).hexdigest()
 
-def save_dry_run_draft(topic, article, sources, key, grounding_audit):
+def save_dry_run_draft(topic, article, sources, research_evidence, key, grounding_audit):
     drafts_dir = Path("drafts")
     drafts_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -33,6 +33,9 @@ def save_dry_run_draft(topic, article, sources, key, grounding_audit):
         "topic": topic,
         "article": article,
         "verified_sources": sources,
+        # Preserve the exact extracted publisher text used by the writer and auditor.
+        # This is the evidence snapshot for later human review, not just RSS summaries.
+        "research_evidence": research_evidence,
         "grounding_audit": grounding_audit,
         "status": "dry_run_approved_not_published",
     }
@@ -142,7 +145,9 @@ def main():
             article = add_feature_image(article)
             if settings.dry_run:
                 word_count = len(article["html"].split())
-                draft_path = save_dry_run_draft(topic, article, verified_sources, key, grounding_audit)
+                draft_path = save_dry_run_draft(
+                    topic, article, verified_sources, substantive, key, grounding_audit
+                )
                 log.info("DRY RUN approved and saved: %s (%s words) -> %s",
                          article["title"], word_count, draft_path)
                 approved += 1
