@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+from urllib.parse import urlparse
 
 from google import genai
 from google.genai import types
@@ -212,6 +213,7 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
     for name, provider, api_key in providers:
         try:
             result = provider(prompt, api_key)
+            errors = []
             if not isinstance(result.get("unsupported_claims"), list):
                 raise ValueError("Audit omitted unsupported_claims")
             if not isinstance(result.get("contradicted_claims"), list):
@@ -226,6 +228,12 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
             supporting = set(result["supporting_source_urls"])
             if not supporting or not supporting.issubset(supplied):
                 errors.append("Audit returned no supporting sources or included a URL outside the research set.")
+            supporting_domains = {
+                (urlparse(url).hostname or "").lower().removeprefix("www.")
+                for url in supporting if url in supplied
+            }
+            if len(supporting_domains) < 2:
+                errors.append("The audit did not identify claim support from two independent publisher domains.")
             uncited = supporting - cited
             if uncited:
                 errors.append(
