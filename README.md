@@ -103,3 +103,19 @@ The workflow input `count` is capped by the application at 3. The scheduled work
 - It does not generate original AI images or upload image binaries to Blogger; it embeds a Wikimedia Commons thumbnail and attribution when a suitable license is found.
 - State is stored in Git; use a database or artifact store if the project grows.
 - For production, add source-specific verification, duplicate detection against Blogger's existing posts, HTML sanitization, image licensing checks, and a manual review queue for high-impact topics.
+
+## Research evidence and source-grounding review
+
+The agent saves the extracted publisher text used during drafting and auditing in each
+dry-run JSON artifact under `research_evidence`. This lets a human reviewer inspect
+the evidence itself rather than relying only on short source summaries.
+
+The grounding audit now asks the reviewer model to list material factual claims
+individually and attach verbatim evidence quotes plus the exact publisher URL for
+each supported claim. The application checks that those quotes appear in the
+corresponding extracted source text and rejects unsupported, contradicted, uncertain,
+or untraceable claims. This is an additional screening layer, not a guarantee of
+truth: publisher reporting and model assessments can still be wrong.
+
+Keep `DRY_RUN=true` while reviewing several generated artifacts. Do not enable live
+Blogger publishing based only on a successful automated audit.
