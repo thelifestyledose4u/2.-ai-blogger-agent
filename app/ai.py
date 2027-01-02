@@ -86,7 +86,7 @@ def _gemini(prompt, api_key):
                 time.sleep(2 ** (attempt + 1))
     raise last_error
 
-def _groq(prompt, api_key):
+def _groq(prompt, api_key, max_completion_tokens=8192):
     client = Groq(api_key=api_key)
     last_error = None
     for attempt in range(2):
@@ -98,7 +98,7 @@ def _groq(prompt, api_key):
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.2,
-                max_completion_tokens=8192,
+                max_completion_tokens=max_completion_tokens,
                 response_format={"type": "json_object"},
             )
             choice = response.choices[0]
@@ -204,7 +204,16 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
     # but does not eliminate, dependence on the writing model's own judgment.
     providers = []
     if groq_key:
-        providers.append(("Groq", _groq, groq_key))
+        # The audit response is a small JSON verdict, unlike a full article.
+        # Reserve a modest completion budget so Groq's 8k TPM tier does not
+        # reject the request merely because the default output cap is 8192.
+        providers.append((
+            "Groq",
+            lambda prompt_text, key: _groq(
+                prompt_text, key, max_completion_tokens=1800
+            ),
+            groq_key,
+        ))
     if gemini_key:
         providers.append(("Gemini", _gemini, gemini_key))
     if not providers:
