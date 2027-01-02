@@ -33,6 +33,7 @@ def save_dry_run_draft(topic, article, sources, key, grounding_audit):
         "topic": topic,
         "article": article,
         "verified_sources": sources,
+        "grounding_audit": grounding_audit,
         "status": "dry_run_approved_not_published",
     }
     draft_path.write_text(
@@ -117,6 +118,10 @@ def main():
                 topic, verified_sources, substantive,
                 settings.gemini_api_key, settings.groq_api_key
             )
+            if article.get("skip"):
+                log.info("Skipping %r: %s", topic["title"], article.get("reason", "insufficient evidence"))
+                continue
+
             grounded, audit_errors, grounding_audit = audit_article_grounding(
                 article, substantive,
                 settings.gemini_api_key, settings.groq_api_key
