@@ -86,7 +86,7 @@ def validate_article(article, news):
             errors.append("Invalid source URL.")
             break
 
-    html_links = set(re.findall(r'href\\s*=\\s*["\\']([^"\\']+)["\\']', html, re.I))
+    html_links = set(re.findall(r"""href\s*=\s*["']([^"']+)["']""", html, re.I))
     for url in urls:
         if url in researched_by_url and url not in html_links:
             errors.append("Every cited source URL must be linked in the article's source note.")
