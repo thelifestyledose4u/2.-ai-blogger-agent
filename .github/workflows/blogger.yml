@@ -2,14 +2,18 @@ name: AI Blogger Agent
 
 on:
   schedule:
-    # GitHub cron uses UTC; adjust for US daylight-saving changes if needed.
+    # Scheduled runs remain dry-run only.
     - cron: "40 9,14,19 * * *"
   workflow_dispatch:
     inputs:
-      count:
-        description: "Maximum number of articles to process in this run"
-        required: false
-        default: "1"
+      mode:
+        description: "Run safely as a dry run or create one private Blogger draft"
+        required: true
+        default: "dry_run"
+        type: choice
+        options:
+          - dry_run
+          - blogger_draft
 
 permissions:
   contents: write
@@ -22,7 +26,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      DRY_RUN: "true"
+      DRY_RUN: ${{ github.event_name == 'schedule' || github.event.inputs.mode != 'blogger_draft' }}
+      BLOGGER_DRAFT_ONLY: "true"
+      MAX_ARTICLES_PER_RUN: "1"
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -51,7 +57,6 @@ jobs:
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           TARGET_COUNTRY: "US"
-          MAX_ARTICLES_PER_RUN: ${{ github.event.inputs.count || '1' }}
         run: python -m app.main
 
       - name: Upload approved dry-run drafts
