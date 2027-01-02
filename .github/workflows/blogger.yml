@@ -2,18 +2,19 @@ name: AI Blogger Agent
 
 on:
   schedule:
-    # Scheduled runs remain dry-run only.
+    # Three US-targeted publishing opportunities daily; GitHub cron is UTC.
     - cron: "40 9,14,19 * * *"
   workflow_dispatch:
     inputs:
       mode:
-        description: "Run safely as a dry run or create one private Blogger draft"
+        description: "Choose dry run, private Blogger draft, or public publishing"
         required: true
         default: "dry_run"
         type: choice
         options:
           - dry_run
           - blogger_draft
+          - publish
 
 permissions:
   contents: write
@@ -26,8 +27,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      DRY_RUN: ${{ github.event_name == 'schedule' || github.event.inputs.mode != 'blogger_draft' }}
-      BLOGGER_DRAFT_ONLY: "true"
+      # Scheduled runs publish; manual runs default to dry_run unless explicitly changed.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'dry_run' }}
+      BLOGGER_DRAFT_ONLY: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'blogger_draft' }}
       MAX_ARTICLES_PER_RUN: "1"
     timeout-minutes: 30
     steps:
@@ -58,6 +60,17 @@ jobs:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           TARGET_COUNTRY: "US"
         run: python -m app.main
+
+      - name: Save publishing history
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/published_topics.json data/publishing_log.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Blogger publishing history"
+            git push
+          fi
 
       - name: Upload approved dry-run drafts
         if: always()
