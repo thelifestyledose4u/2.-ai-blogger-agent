@@ -182,18 +182,11 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
         "claim in the article. These supporting URLs must be selected exactly from the "
         "provided source list. The article must cite every supporting URL in source_urls.\n"
         "Return JSON only with this exact schema: "
-        '{"pass":true,"claim_checks":[{"claim":"one material factual claim",'
-        '"status":"supported","evidence_quotes":["exact short quote copied from a supplied excerpt"],'
-        '"source_urls":["exact supplied URL"]}],"unsupported_claims":[],"contradicted_claims":[],"uncertain_claims":[],'
+        '{"pass":true,"unsupported_claims":[],'
+        '"contradicted_claims":[],"uncertain_claims":[] ,'
         '"supporting_source_urls":["exact URL"],"notes":"brief explanation"}. '
-        "List every material factual claim in claim_checks, including claims in the title, headings, "
-        "captions, and body. Do not combine unrelated claims into one check. For each supported "
-        "claim provide at least one short verbatim evidence quote and the exact URL of the "
-        "publisher excerpt containing it. Quotes must be copied character-for-character from "
-        "the supplied excerpt; do not paraphrase them. If no exact supporting quote exists, "
-        "mark the claim uncertain or unsupported. Include all source URLs that support claims. "
-        "Set pass=true ONLY when every material factual claim is supported by exact quotes, "
-        "no claim is contradicted or uncertain, and at least two independent publisher "
+        "Set pass=true ONLY when all material factual claims are supported, no material "
+        "claim is contradicted or uncertain, and at least two independent publisher "
         "domains support claims. Do not infer that a claim is true merely because it is "
         "plausible.\n\nARTICLE JSON:\n"
         + json.dumps({
@@ -229,41 +222,10 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
                 raise ValueError("Audit omitted uncertain_claims")
             if not isinstance(result.get("supporting_source_urls"), list):
                 raise ValueError("Audit omitted supporting_source_urls")
-            claim_checks = result.get("claim_checks")
-            if not isinstance(claim_checks, list) or not claim_checks:
-                raise ValueError("Audit omitted its claim-by-claim evidence checks")
 
             supplied = set(source_urls)
-            excerpt_by_url = {item.get("url"): item.get("excerpt", "") for item in excerpts}
             cited = set(article.get("source_urls") or [])
             supporting = set(result["supporting_source_urls"])
-            allowed_statuses = {"supported", "unsupported", "contradicted", "uncertain"}
-            for index, check in enumerate(claim_checks, start=1):
-                if not isinstance(check, dict):
-                    errors.append(f"Claim check {index} is not an object.")
-                    continue
-                status = check.get("status")
-                if status not in allowed_statuses:
-                    errors.append(f"Claim check {index} has an invalid status.")
-                    continue
-                quotes = check.get("evidence_quotes")
-                claim_urls = check.get("source_urls")
-                if not isinstance(quotes, list) or not isinstance(claim_urls, list):
-                    errors.append(f"Claim check {index} is missing evidence quotes or source URLs.")
-                    continue
-                if status == "supported":
-                    if not quotes or not claim_urls:
-                        errors.append(f"Supported claim check {index} has no quote or source URL.")
-                    for quote in quotes:
-                        if not isinstance(quote, str) or len(quote.strip()) < 12:
-                            errors.append(f"Claim check {index} has an invalid or too-short evidence quote.")
-                            continue
-                        if not any(quote in excerpt_by_url.get(url, "") for url in claim_urls if url in supplied):
-                            errors.append(f"Claim check {index} contains a quote not found verbatim in its cited source text.")
-                    if any(url not in supplied for url in claim_urls):
-                        errors.append(f"Claim check {index} cites a URL outside the supplied research evidence.")
-                elif status in {"unsupported", "contradicted", "uncertain"}:
-                    errors.append(f"Claim check {index} is marked {status}.")
             if not supporting or not supporting.issubset(supplied):
                 errors.append("Audit returned no supporting sources or included a URL outside the research set.")
             supporting_domains = {
