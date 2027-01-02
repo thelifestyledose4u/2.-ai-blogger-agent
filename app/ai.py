@@ -195,7 +195,7 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
         "Set pass=true ONLY when every material factual claim is supported by exact quotes, "
         "no claim is contradicted or uncertain, and at least two independent publisher "
         "domains support claims. Do not infer that a claim is true merely because it is "
-        "plausible.\\n\\nARTICLE JSON:\\n"
+        "plausible.\n\nARTICLE JSON:\n"
         + json.dumps({
             "title": article.get("title", ""),
             "meta_description": article.get("meta_description", ""),
