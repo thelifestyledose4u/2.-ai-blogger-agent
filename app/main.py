@@ -8,7 +8,7 @@ from pathlib import Path
 from app.config import settings
 from app.trends import fetch_trending_topics
 from app.research import search_news, fetch_primary_excerpts
-from app.ai import write_article
+from app.ai import write_article, audit_article_grounding
 from app.quality import validate_article
 from app.state import seen_topics, record_topic
 from app.blogger import service_from_refresh_token, publish_post
@@ -23,7 +23,7 @@ MIN_TOTAL_EVIDENCE_CHARS = 2000
 def topic_key(title):
     return hashlib.sha256(" ".join(title.lower().split()).encode()).hexdigest()
 
-def save_dry_run_draft(topic, article, sources, key):
+def save_dry_run_draft(topic, article, sources, key, grounding_audit):
     drafts_dir = Path("drafts")
     drafts_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -117,6 +117,17 @@ def main():
                 topic, verified_sources, substantive,
                 settings.gemini_api_key, settings.groq_api_key
             )
+            grounded, audit_errors, grounding_audit = audit_article_grounding(
+                article, substantive,
+                settings.gemini_api_key, settings.groq_api_key
+            )
+            if not grounded:
+                log.warning("Source-grounding audit rejected %r: %s",
+                            topic["title"], "; ".join(audit_errors))
+                continue
+            log.info("Source-grounding audit passed for %r (review aid, not proof of truth).",
+                     topic["title"])
+
             ok, errors = validate_article(article, verified_sources)
             if not ok:
                 log.warning("Quality gate rejected %r: %s",
@@ -126,7 +137,7 @@ def main():
             article = add_feature_image(article)
             if settings.dry_run:
                 word_count = len(article["html"].split())
-                draft_path = save_dry_run_draft(topic, article, verified_sources, key)
+                draft_path = save_dry_run_draft(topic, article, verified_sources, key, grounding_audit)
                 log.info("DRY RUN approved and saved: %s (%s words) -> %s",
                          article["title"], word_count, draft_path)
                 approved += 1
