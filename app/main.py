@@ -153,11 +153,17 @@ def main():
                 approved += 1
                 continue
 
-            result = publish_post(service, settings.blogger_blog_id, article)
+            result = publish_post(
+                service, settings.blogger_blog_id, article,
+                is_draft=settings.blogger_draft_only
+            )
             record_topic(key, article["title"], result.get("id"), result.get("url"))
             existing.add(key)
             approved += 1
-            log.info("Published: %s", result.get("url"))
+            if settings.blogger_draft_only:
+                log.info("Saved Blogger draft (not public): %s", result.get("url"))
+            else:
+                log.info("Published: %s", result.get("url"))
             time.sleep(2)
 
         except Exception:
