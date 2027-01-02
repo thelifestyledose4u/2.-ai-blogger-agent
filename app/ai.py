@@ -182,8 +182,8 @@ def audit_article_grounding(article, excerpts, gemini_key="", groq_key=""):
         "claim in the article. These supporting URLs must be selected exactly from the "
         "provided source list. The article must cite every supporting URL in source_urls.\n"
         "Return JSON only with this exact schema: "
-        '{"pass":true|false,"unsupported_claims":["..."],'
-        '"contradicted_claims":["..."],"uncertain_claims":["..."],'
+        '{"pass":true,"unsupported_claims":[],'
+        '"contradicted_claims":[],"uncertain_claims":[] ,'
         '"supporting_source_urls":["exact URL"],"notes":"brief explanation"}. '
         "Set pass=true ONLY when all material factual claims are supported, no material "
         "claim is contradicted or uncertain, and at least two independent publisher "
